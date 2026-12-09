@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>USDT Daily ROI Portal</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; font-family: Arial, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; }
+    .container { max-width: 960px; margin: 0 auto; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    h1, h2, h3 { margin-top: 0; }
+    label { display: block; margin-top: 10px; margin-bottom: 4px; color: #cbd5e1; font-size: 14px; }
+    input, select, button { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #475569; font-size: 14px; }
+    input, select { background: #0f172a; color: #f8fafc; margin-bottom: 8px; }
+    button { background: #2563eb; color: #fff; border: none; font-weight: bold; cursor: pointer; margin-top: 6px; }
+    button.green { background: #16a34a; }
+    button.red { background: #dc2626; }
+    button.orange { background: #d97706; }
+    button.gray { background: #475569; }
+    button.sm { width: auto; padding: 6px 10px; font-size: 12px; margin-top: 0; margin-right: 4px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .stat { background: #0f172a; padding: 12px; border-radius: 8px; border: 1px solid #334155; }
+    .stat small { color: #94a3b8; display: block; margin-bottom: 4px; }
+    .stat strong { font-size: 18px; color: #38bdf8; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #334155; word-break: break-word; }
+    th { color: #94a3b8; }
+    .row-flex { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .badge { padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; display: inline-block; }
+    .pending { background: #854d0e; color: #fef08a; }
+    .approved { background: #166534; color: #bbf7d0; }
+    .rejected { background: #991b1b; color: #fecaca; }
+    .hidden { display: none; }
+    .wallet-box { background: #0f172a; border: 1px dashed #38bdf8; padding: 10px; border-radius: 8px; margin: 8px 0; font-family: monospace; word-break: break-all; }
+    .msg { color: #93c5fd; font-size: 13px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card row-flex">
+      <div>
+        <h1>USDT Daily ROI Portal</h1>
+        <small id="userStatus" style="color:#94a3b8;">Not logged in</small>
+      </div>
+      <div id="authButtons" class="row-flex">
+        <button id="logoutBtn" class="gray sm hidden" onclick="logout()">Logout</button>
+      </div>
+    </div>
+
+    <!-- Login / Signup -->
+    <div id="authCard" class="card">
+      <h2>Login / Sign Up</h2>
+      <label>Email</label>
+      <input id="email" type="email" placeholder="you@example.com" />
+      <label>Password</label>
+      <input id="password" type="password" placeholder="Minimum 6 characters" />
+      <div class="grid">
+        <button onclick="login()">Login</button>
+        <button class="green" onclick="signup()">Sign Up</button>
+      </div>
+      <div id="authMsg" class="msg"></div>
+    </div>
+
+    <!-- User Dashboard -->
+    <div id="userApp" class="hidden">
+      <div class="card">
+        <div class="row-flex">
+          <h2>Account Overview</h2>
+          <span id="roleBadge" class="badge pending">USER</span>
+        </div>
+        <div class="grid">
+          <div class="stat"><small>Active Principal (USDT)</small><strong id="activeDeposit">0.00</strong></div>
+          <div class="stat"><small>Available ROI Balance</small><strong id="roiBalance">0.00</strong></div>
+          <div class="stat"><small>Total Withdrawn</small><strong id="totalWithdrawn">0.00</strong></div>
+          <div class="stat"><small>Current Daily ROI %</small><strong id="currentRoiPct">0.5%</strong></div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h3>Deposit USDT</h3>
+          <small style="color:#94a3b8;">Send USDT to admin wallet and submit Txn Hash:</small>
+          <div id="depositWalletDisplay" class="wallet-box">Loading wallet...</div>
+          <label>Amount (USDT)</label>
+          <input id="depAmount" type="number" step="0.01" min="1" placeholder="e.g. 100" />
+          <label>Transaction Hash / Ref</label>
+          <input id="depTxRef" type="text" placeholder="Paste blockchain txn hash" />
+          <button class="green" onclick="submitDeposit()">Submit Deposit</button>
+          <div id="depMsg" class="msg"></div>
+        </div>
+
+        <div class="card">
+          <h3>Withdraw ROI Balance</h3>
+          <label>Withdraw Amount (USDT)</label>
+          <input id="wdAmount" type="number" step="0.01" min="1" placeholder="e.g. 10" />
+          <label>Your USDT Receiving Address</label>
+          <input id="wdAddress" type="text" placeholder="Paste your wallet address" />
+          <button class="orange" onclick="submitWithdrawal()">Request Withdrawal</button>
+          <div id="wdMsg" class="msg"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>My Deposits</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Amount</th><th>Txn Ref</th><th>Status</th><th>Date</th></tr>
+            </thead>
+            <tbody id="myDepositsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>My Withdrawals</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Amount</th><th>Address</th><th>Txn Ref</th><th>Status</th><th>Date</th></tr>
+            </thead>
+            <tbody id="myWithdrawalsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Daily ROI Logs</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>ROI Amount</th><th>Rate %</th><th>Date</th></tr>
+            </thead>
+            <tbody id="myRoiBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Admin Dashboard -->
+    <div id="adminApp" class="hidden">
+      <div class="card">
+        <h2>Admin Controls</h2>
+        <div class="grid">
+          <div>
+            <label>Daily ROI (%)</label>
+            <input id="adminRoiPct" type="number" step="0.01" min="0" placeholder="0.5" />
+          </div>
+          <div>
+            <label>Admin Deposit Wallet Address</label>
+            <input id="adminDepositWallet" type="text" placeholder="Enter deposit wallet address" />
+          </div>
+        </div>
+        <div class="grid">
+          <button onclick="saveSettings()">Save Settings</button>
+          <button class="green" onclick="triggerDailyROI()">Run Daily ROI Now</button>
+        </div>
+        <div id="adminMsg" class="msg"></div>
+      </div>
+
+      <div class="card">
+        <h3>Pending & All Deposits</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>User ID</th><th>Amount</th><th>Txn Ref</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody id="adminDepositsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Pending & All Withdrawals</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>User ID</th><th>Amount</th><th>Address</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody id="adminWithdrawalsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://fcanvmmkrteonhsztfel.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_8duptEJj0go6cipkRPKeKw_4wFqxLqs";
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let currentUser = null;
+    let currentProfile = null;
+
+    function badgeClass(status) {
+      if (status === "approved") return "badge approved";
+      if (status === "rejected") return "badge rejected";
+      return "badge pending";
+    }
+
+    function fmtDate(d) {
+      return d ? new Date(d).toLocaleString() : "-";
+    }
+
+    async function init() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session?.user) {
+        currentUser = session.user;
+        await loadApp();
+      } else {
+        showAuth();
+      }
+
+      sb.auth.onAuthStateChange(async (_event, session) => {
+        if (session?.user) {
+          currentUser = session.user;
+          await loadApp();
+        } else {
+          currentUser = null;
+          currentProfile = null;
+          showAuth();
+        }
+      });
+    }
+
+    function showAuth() {
+      document.getElementById("authCard").classList.remove("hidden");
+      document.getElementById("userApp").classList.add("hidden");
+      document.getElementById("adminApp").classList.add("hidden");
+      document.getElementById("logoutBtn").classList.add("hidden");
+      document.getElementById("userStatus").textContent = "Not logged in";
+    }
+
+    async function signup() {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const msg = document.getElementById("authMsg");
+      msg.textContent = "Signing up...";
+      const { error } = await sb.auth.signUp({ email, password });
+      msg.textContent = error ? error.message : "Signup successful! If email confirmation is on, verify email and login.";
+    }
+
+    async function login() {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const msg = document.getElementById("authMsg");
+      msg.textContent = "Logging in...";
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      msg.textContent = error ? error.message : "";
+    }
+
+    async function logout() {
+      await sb.auth.signOut();
+    }
+
+    async function loadApp() {
+      document.getElementById("authCard").classList.add("hidden");
+      document.getElementById("userApp").classList.remove("hidden");
+      document.getElementById("logoutBtn").classList.remove("hidden");
+      document.getElementById("userStatus").textContent = `Logged in: ${currentUser.email}`;
+
+      // Ensure profile exists
+      let { data: profile } = await sb
+        .from("profiles")
+        .select("*")
+        .eq("id", currentUser.id)
+        .maybeSingle();
+
+      if (!profile) {
+        const { data: created } = await sb
+          .from("profiles")
+          .insert({ id: currentUser.id, email: currentUser.email, role: "user" })
+          .select()
+          .single();
+        profile = created;
+      }
+
+      currentProfile = profile;
+      const isAdmin = currentProfile?.role === "admin";
+      const badge = document.getElementById("roleBadge");
+      badge.textContent = isAdmin ? "ADMIN" : "USER";
+      badge.className = isAdmin ? "badge approved" : "badge pending";
+
+      document.getElementById("adminApp").classList.toggle("hidden", !isAdmin);
+
+      await loadDashboard();
+    }
+
+    async function loadDashboard() {
+      // Settings
+      const { data: settings } = await sb.from("settings").select("*").limit(1).maybeSingle();
+      const roiPct = settings?.daily_roi_pct ?? 0.5;
+      const wallet = settings?.deposit_wallet_address ?? "Not configured";
+      document.getElementById("currentRoiPct").textContent = `${roiPct}%`;
+      document.getElementById("depositWalletDisplay").textContent = wallet;
+
+      if (currentProfile?.role === "admin") {
+        document.getElementById("adminRoiPct").value = roiPct;
+        document.getElementById("adminDepositWallet").value = settings?.deposit_wallet_address ?? "";
+      }
+
+      // User deposits
+      const { data: deposits } = await sb
+        .from("deposits")
+        .select("*")
+        .eq("user_id", currentUser.id)
+        .order("created_at", { ascending: false });
+
+      const activeDep = (deposits || [])
+        .filter(d => d.status === "approved")
+        .reduce((sum, d) => sum + Number(d.amount || 0), 0);
+
+      document.getElementById("activeDeposit").textContent = activeDep.toFixed(2);
+      document.getElementById("myDepositsBody").innerHTML = (deposits || []).map(d => `
+        <tr>
+          <td>${Number(d.amount).toFixed(2)}</td>
+          <td>${d.tx_ref || "-"}</td>
+          <td><span class="${badgeClass(d.status)}">${d.status}</span></td>
+          <td>${fmtDate(d.created_at)}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="4">No deposits yet</td></tr>`;
+
+      // User ROI logs
+      const { data: roiLogs } = await sb
+        .from("roi_logs")
+        .select("*")
+        .eq("user_id", currentUser.id)
+        .order("created_at", { ascending: false });
+
+      const totalRoi = (roiLogs || []).reduce((sum, r) => sum + Number(r.amount || 0), 0);
+      document.getElementById("myRoiBody").innerHTML = (roiLogs || []).map(r => `
+        <tr>
+          <td>${Number(r.amount).toFixed(2)}</td>
+          <td>${r.roi_pct ?? roiPct}%</td>
+          <td>${fmtDate(r.created_at)}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="3">No ROI credited yet</td></tr>`;
+
+      // User withdrawals
+      const { data: withdrawals } = await sb
+        .from("withdrawals")
+        .select("*")
+        .eq("user_id", currentUser.id)
+        .order("created_at", { ascending: false });
+
+      const reservedOrPaidWd = (withdrawals || [])
+        .filter(w => w.status === "approved" || w.status === "pending")
+        .reduce((sum, w) => sum + Number(w.amount || 0), 0);
+
+      const paidWd = (withdrawals || [])
+        .filter(w => w.status === "approved")
+        .reduce((sum, w) => sum + Number(w.amount || 0), 0);
+
+      const availRoi = Math.max(0, totalRoi - reservedOrPaidWd);
+      document.getElementById("roiBalance").textContent = availRoi.toFixed(2);
+      document.getElementById("totalWithdrawn").textContent = paidWd.toFixed(2);
+
+      document.getElementById("myWithdrawalsBody").innerHTML = (withdrawals || []).map(w => `
+        <tr>
+          <td>${Number(w.amount).toFixed(2)}</td>
+          <td>${w.wallet_address || "-"}</td>
+          <td>${w.tx_ref || "-"}</td>
+          <td><span class="${badgeClass(w.status)}">${w.status}</span></td>
+          <td>${fmtDate(w.created_at)}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="5">No withdrawals yet</td></tr>`;
+
+      if (currentProfile?.role === "admin") {
+        await loadAdminTables();
+      }
+    }
+
+    async function submitDeposit() {
+      const amount = parseFloat(document.getElementById("depAmount").value);
+      const tx_ref = document.getElementById("depTxRef").value.trim();
+      const msg = document.getElementById("depMsg");
+      if (!amount || amount <= 0 || !tx_ref) {
+        msg.textContent = "Enter valid amount and transaction hash.";
+        return;
+      }
+      const { error } = await sb.from("deposits").insert({
+        user_id: currentUser.id,
+        amount,
+        tx_ref,
+        status: "pending"
+      });
+      if (error) {
+        msg.textContent = error.message;
+        return;
+      }
+      document.getElementById("depAmount").value = "";
+      document.getElementById("depTxRef").value = "";
+      msg.textContent = "Deposit submitted for admin approval!";
+      loadDashboard();
+    }
+
+    async function submitWithdrawal() {
+      const amount = parseFloat(document.getElementById("wdAmount").value);
+      const wallet_address = document.getElementById("wdAddress").value.trim();
+      const msg = document.getElementById("wdMsg");
+      const avail = parseFloat(document.getElementById("roiBalance").textContent);
+
+      if (!amount || amount <= 0 || !wallet_address) {
+        msg.textContent = "Enter valid amount and wallet address.";
+        return;
+      }
+      if (amount > avail) {
+        msg.textContent = "Insufficient available ROI balance.";
+        return;
+      }
+
+      // Try RPC first, fallback to direct insert if RPC not present
+      const rpcRes = await sb.rpc("request_withdrawal", {
+        p_amount: amount,
+        p_wallet_address: wallet_address
+      });
+
+      if (rpcRes.error) {
+        const { error } = await sb.from("withdrawals").insert({
+          user_id: currentUser.id,
+          amount,
+          wallet_address,
+          status: "pending"
+        });
+        if (error) {
+          msg.textContent = error.message;
+          return;
+        }
+      }
+
+      document.getElementById("wdAmount").value = "";
+      document.getElementById("wdAddress").value = "";
+      msg.textContent = "Withdrawal request submitted!";
+      loadDashboard();
+    }
+
+    async function loadAdminTables() {
+      const { data: allDeposits } = await sb
+        .from("deposits")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      document.getElementById("adminDepositsBody").innerHTML = (allDeposits || []).map(d => `
+        <tr>
+          <td>${d.user_id}</td>
+          <td>${Number(d.amount).toFixed(2)}</td>
+          <td>${d.tx_ref || "-"}</td>
+          <td><span class="${badgeClass(d.status)}">${d.status}</span></td>
+          <td>
+            ${d.status === "pending" ? `
+              <button class="green sm" onclick="updateDeposit('${d.id}', 'approved')">Approve</button>
+              <button class="red sm" onclick="updateDeposit('${d.id}', 'rejected')">Reject</button>
+            ` : "-"}
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="5">No deposits</td></tr>`;
+
+      const { data: allWithdrawals } = await sb
+        .from("withdrawals")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      document.getElementById("adminWithdrawalsBody").innerHTML = (allWithdrawals || []).map(w => `
+        <tr>
+          <td>${w.user_id}</td>
+          <td>${Number(w.amount).toFixed(2)}</td>
+          <td>${w.wallet_address || "-"}</td>
+          <td><span class="${badgeClass(w.status)}">${w.status}</span></td>
+          <td>
+            ${w.status === "pending" ? `
+              <button class="green sm" onclick="updateWithdrawal('${w.id}', 'approved')">Approve</button>
+              <button class="red sm" onclick="updateWithdrawal('${w.id}', 'rejected')">Reject</button>
+            ` : "-"}
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="5">No withdrawals</td></tr>`;
+    }
+
+    async function updateDeposit(id, status) {
+      const { error } = await sb.from("deposits").update({ status }).eq("id", id);
+      if (error) return alert(error.message);
+      loadDashboard();
+    }
+
+    async function updateWithdrawal(id, status) {
+      let tx_ref = null;
+      if (status === "approved") {
+        tx_ref = prompt("Enter payout transaction hash / reference:") || "";
+      }
+      const payload = status === "approved" ? { status, tx_ref } : { status };
+      const { error } = await sb.from("withdrawals").update(payload).eq("id", id);
+      if (error) return alert(error.message);
+      loadDashboard();
+    }
+
+    async function saveSettings() {
+      const daily_roi_pct = parseFloat(document.getElementById("adminRoiPct").value);
+      const deposit_wallet_address = document.getElementById("adminDepositWallet").value.trim();
+      const msg = document.getElementById("adminMsg");
+
+      if (isNaN(daily_roi_pct) || daily_roi_pct < 0) {
+        msg.textContent = "Enter valid ROI %.";
+        return;
+      }
+
+      const { data: existing } = await sb.from("settings").select("id").limit(1).maybeSingle();
+      let res;
+      if (existing?.id) {
+        res = await sb.from("settings").update({ daily_roi_pct, deposit_wallet_address }).eq("id", existing.id);
+      } else {
+        res = await sb.from("settings").insert({ daily_roi_pct, deposit_wallet_address });
+      }
+
+      msg.textContent = res.error ? res.error.message : "Settings updated!";
+      loadDashboard();
+    }
+
+    async function triggerDailyROI() {
+      const msg = document.getElementById("adminMsg");
+      msg.textContent = "Running daily ROI...";
+      const { data, error } = await sb.rpc("run_daily_roi");
+      if (error) {
+        msg.textContent = error.message;
+        return;
+      }
+      msg.textContent = `Daily ROI completed! Processed entries: ${data ?? "done"}`;
+      loadDashboard();
+    }
+
+    init();
+  </script>
+</body>
+</html>
