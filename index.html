@@ -278,7 +278,8 @@
       }
 
       currentProfile = profile;
-      const isAdmin = currentProfile?.role === "admin";
+      const roleValue = String(currentProfile?.role || "").trim().toLowerCase();
+      const isAdmin = roleValue === "admin";
       const badge = document.getElementById("roleBadge");
       badge.textContent = isAdmin ? "ADMIN" : "USER";
       badge.className = isAdmin ? "badge approved" : "badge pending";
@@ -296,7 +297,10 @@
       document.getElementById("currentRoiPct").textContent = `${roiPct}%`;
       document.getElementById("depositWalletDisplay").textContent = wallet;
 
-      if (currentProfile?.role === "admin") {
+      const roleValue = String(currentProfile?.role || "").trim().toLowerCase();
+      const isAdmin = roleValue === "admin";
+
+      if (isAdmin) {
         document.getElementById("adminRoiPct").value = roiPct;
         document.getElementById("adminDepositWallet").value = settings?.deposit_wallet_address ?? "";
       }
@@ -367,7 +371,7 @@
         </tr>
       `).join("") || `<tr><td colspan="5">No withdrawals yet</td></tr>`;
 
-      if (currentProfile?.role === "admin") {
+      if (isAdmin) {
         await loadAdminTables();
       }
     }
@@ -411,7 +415,6 @@
         return;
       }
 
-      // Try RPC first, fallback to direct insert if RPC not present
       const rpcRes = await sb.rpc("request_withdrawal", {
         p_amount: amount,
         p_wallet_address: wallet_address
